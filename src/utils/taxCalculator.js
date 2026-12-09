@@ -111,8 +111,10 @@ export class TaxCalculator {
       // First approximation using algebraic formula
       const initialGuess = this.calculateSubtotalFromNetAlgebraic(targetNetAmount);
       
-      // Define search limits
-      let low = Math.max(0, initialGuess - GOAL_SEEK_CONFIG.SEARCH_RANGE_MULTIPLIER);
+      // Define search limits (the lowest valid subtotal is one cent:
+      // calculateFromSubtotal rejects 0)
+      const minSubtotal = 0.01;
+      let low = Math.max(minSubtotal, initialGuess - GOAL_SEEK_CONFIG.SEARCH_RANGE_MULTIPLIER);
       let high = initialGuess + GOAL_SEEK_CONFIG.SEARCH_RANGE_MULTIPLIER;
       
       // Function to calculate net amount given a subtotal
@@ -134,7 +136,7 @@ export class TaxCalculator {
           throw new Error(i18n.t('goalSeekTimeout'));
         }
         
-        low = Math.max(0, low - (GOAL_SEEK_CONFIG.SEARCH_RANGE_MULTIPLIER * attempts));
+        low = Math.max(minSubtotal, low - (GOAL_SEEK_CONFIG.SEARCH_RANGE_MULTIPLIER * attempts));
         high = high + (GOAL_SEEK_CONFIG.SEARCH_RANGE_MULTIPLIER * attempts);
         nLow = calculateNetForSubtotal(low);
         nHigh = calculateNetForSubtotal(high);
@@ -168,9 +170,26 @@ export class TaxCalculator {
         }
       }
       
-      // Final adjustment: round subtotal to 2 decimal places
-      bestResult.subtotal = round2(bestResult.subtotal);
-      bestResult = this.calculateFromSubtotal(bestResult.subtotal, options);
+      // Final adjustment: the subtotal must be in cents. Rounding the best
+      // subtotal can move the net amount away from the target, and because
+      // each tax line is rounded the net amount is not monotonic cent by
+      // cent, so check the nearby cents and keep the closest net amount
+      // (on a tie, the subtotal closest to the search result).
+      const bestCents = bestResult.subtotal * 100;
+      const firstCents = Math.max(1, Math.floor(bestCents) - GOAL_SEEK_CONFIG.CENTS_WINDOW);
+      const lastCents = Math.ceil(bestCents) + GOAL_SEEK_CONFIG.CENTS_WINDOW;
+      let bestNetGap = Infinity;
+      let bestCentsGap = Infinity;
+      for (let cents = firstCents; cents <= lastCents; cents++) {
+        const candidate = this.calculateFromSubtotal(cents / 100, options);
+        const netGap = round2(Math.abs(candidate.netAmount - targetNetAmount));
+        const centsGap = Math.abs(cents - bestCents);
+        if (netGap < bestNetGap || (netGap === bestNetGap && centsGap < bestCentsGap)) {
+          bestNetGap = netGap;
+          bestCentsGap = centsGap;
+          bestResult = candidate;
+        }
+      }
       bestResult.calculationMethod = 'goalSeek';
       
       return bestResult;

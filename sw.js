@@ -4,7 +4,7 @@
  * @version 1.0.0
  */
 
-const CACHE_NAME = 'cfdi-calculator-v1.0.0';
+const CACHE_NAME = 'cfdi-calculator-v1.0.1';
 const urlsToCache = [
   '/',
   '/index.html',
