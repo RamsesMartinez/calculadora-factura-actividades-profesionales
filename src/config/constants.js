@@ -44,6 +44,7 @@ export const GOAL_SEEK_CONFIG = {
   TOLERANCE: 0.0005,
   SEARCH_RANGE_MULTIPLIER: 2000,
   MAX_ATTEMPTS: 40,
+  CENTS_WINDOW: 3, // cents checked on each side of the search result
 };
 
 /**
